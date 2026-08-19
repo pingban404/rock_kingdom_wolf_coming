@@ -58,6 +58,25 @@ def check_missing_deps():
     return missing
 
 
+def ensure_single_instance():
+    """防止多开: 已有实例运行时返回 False (旧实例会抢触发、干扰开关表现)"""
+    if sys.platform != "win32":
+        return True
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+        kernel32.CreateMutexW.restype = ctypes.c_void_p
+        handle = kernel32.CreateMutexW(None, False, "RockKingdomWolfComing_SingleInstance")
+        if not handle:
+            return True
+        if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+            return False
+        return True
+    except Exception:
+        return True
+
+
 def ensure_admin():
     """非管理员时通过 UAC 提权重启自身; 返回是否已具备管理员权限"""
     if sys.platform != "win32":

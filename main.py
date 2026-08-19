@@ -21,11 +21,17 @@ import sys
 import tkinter as tk
 from tkinter import messagebox
 
-from persistence import ensure_admin, check_missing_deps
+from persistence import ensure_admin, ensure_single_instance, check_missing_deps
 from app import App
 
 
 def main():
+    if not ensure_single_instance():
+        try:
+            ctypes.windll.user32.MessageBoxW(None, "洛克王国之狼来了 已经在运行中\n(请查看系统托盘图标)", "提示", 0x40)
+        except Exception:
+            pass
+        sys.exit(0)
     elevated = ensure_admin()
     try:
         ctypes.windll.user32.SetProcessDPIAware()  # 截图坐标与物理像素一致

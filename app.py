@@ -557,9 +557,12 @@ class App:
                  "fail": self.sfx_fail_var.get(),
                  "hit": self.sfx_hit_var.get()}.get(name, "aowu")
         disp = resolve_sound(sound)[0]
-        self._log(f"测试「{label}」: 闪现音效{'开' if self.flash_var.get() else '关'} + {disp} (倍速 x{rate:.2f}) 并显示图片")
+        img_on = self.image_var.get()
+        self._log(f"测试「{label}」: 闪现音效{'开' if self.flash_var.get() else '关'} + {disp} (倍速 x{rate:.2f})"
+                  + (" 并显示图片" if img_on else " (显示图片已关闭)"))
         self.player.play(rate, sound, self.flash_var.get())
-        self.flash.show(self.black_bg_var.get(), self.user_img)
+        if img_on:
+            self.flash.show(self.black_bg_var.get(), self.user_img)
 
     def _on_refresh_sounds(self):
         """点击「刷新音效列表」: 重扫 play_material 目录, 同步下拉框, 触发 PlaybackManager 预加载新音效"""
