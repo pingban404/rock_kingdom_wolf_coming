@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE / editor
+.trae/
+.vscode/
+.idea/
+*.swp
+
+# Logs and caches
+*.log
+.cache/
+
+# OS
+Thumbs.db
+.DS_Store

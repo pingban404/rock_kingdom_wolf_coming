@@ -1,0 +1,18 @@
+[project]
+name = "rock-kingdom-wolf-coming"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "numpy>=2.5.2",
+    "pillow>=12.3.0",
+    "proc-tap>=1.1.1",
+    "pycaw>=20251023",
+    "pydub>=0.25.1",
+    "imageio-ffmpeg>=0.5.1",
+    "pystray>=0.19.5",
+    "scipy>=1.18.0",
+    "soundcard>=0.4.6",
+    "soundfile>=0.14.0",
+]
