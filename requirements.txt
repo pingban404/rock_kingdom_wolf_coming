@@ -1,8 +1,11 @@
+# 运行依赖
 numpy
-soundcard
 scipy
+soundcard
 SoundFile
 Pillow
 proc-tap
 pycaw
 pystray
+pydub
+imageio-ffmpeg
