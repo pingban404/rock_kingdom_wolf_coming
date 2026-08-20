@@ -67,24 +67,38 @@ class App:
         # 扫描 IMAGE_DIR 填充图片下拉列表; 迁移旧版外部图片路径到图片文件夹
         refresh_image_files()
         saved_img_path = str(settings.get("user_img", "") or "")
-        initial_display = DEFAULT_IMAGE_DISPLAY
+        if saved_img_path:
+            norm_dir = os.path.normpath(os.path.dirname(saved_img_path))
+            if norm_dir != os.path.normpath(IMAGE_DIR) and os.path.exists(saved_img_path):
+                try:
+                    copy_to_image_dir(saved_img_path)
+                    refresh_image_files()
+                except Exception:
+                    pass   # 迁移失败: 回退到默认, 用户可重新上传
+
+        def _img_var(settings_key):
+            """读取该触发类型的图片选择; 显示名不在 IMAGE_FILES 时回退到默认"""
+            v = str(settings.get(settings_key, "") or "")
+            if v != DEFAULT_IMAGE_DISPLAY and v not in IMAGE_FILES:
+                v = DEFAULT_IMAGE_DISPLAY
+            return tk.StringVar(value=v)
+
+        self.img_success_var = _img_var("img_success")
+        self.img_fail_var = _img_var("img_fail")
+        self.img_hit_var = _img_var("img_hit")
+        self.img_shiny_var = _img_var("img_shiny")
+
+        # 向后兼容: 旧版只有单一 user_img 字段, 迁移为 4 个新字段的初始值
+        # (只填充显示为 DEFAULT_IMAGE_DISPLAY 即未自定义的)
         if saved_img_path:
             norm_dir = os.path.normpath(os.path.dirname(saved_img_path))
             if norm_dir == os.path.normpath(IMAGE_DIR):
                 base = os.path.splitext(os.path.basename(saved_img_path))[0]
                 if base in IMAGE_FILES:
-                    initial_display = base
-            elif os.path.exists(saved_img_path):
-                try:
-                    dst = copy_to_image_dir(saved_img_path)
-                    refresh_image_files()
-                    base = os.path.splitext(os.path.basename(dst))[0]
-                    if base in IMAGE_FILES:
-                        initial_display = base
-                except Exception:
-                    pass   # 迁移失败: 回退到默认, 用户可重新上传
-        self.user_img_var = tk.StringVar(value=initial_display)
-        self.user_img = resolve_user_img_path(initial_display)
+                    for v in (self.img_success_var, self.img_fail_var,
+                              self.img_hit_var, self.img_shiny_var):
+                        if v.get() == DEFAULT_IMAGE_DISPLAY:
+                            v.set(base)
         self._vol_init = float(settings.get("aowu_volume", 70)) / 100.0
 
         # 扫描 play_material 目录填充 SOUND_FILES / SOUND_ORDER (在创建 PlaybackManager 之前)
@@ -143,14 +157,11 @@ class App:
         _bind(self.random_fail_var, "random_fail", False)
         _bind(self.random_hit_var, "random_hit", False)
         _bind(self.random_shiny_var, "random_shiny", False)
+        _bind(self.img_success_var, "img_success", False)
+        _bind(self.img_fail_var, "img_fail", False)
+        _bind(self.img_hit_var, "img_hit", False)
+        _bind(self.img_shiny_var, "img_shiny", False)
 
-        # user_img_var 下拉框: 解析为完整路径后再持久化(保存路径而非显示名, 向后兼容)
-        def _on_user_img_changed(*_):
-            disp = self.user_img_var.get()
-            self.user_img = resolve_user_img_path(disp)
-            save_setting("user_img", self.user_img)
-            self._update_img_label()
-        self.user_img_var.trace_add("write", _on_user_img_changed)
 
         self.evq = queue.Queue()
         self.detector = None
@@ -159,7 +170,6 @@ class App:
         self.player.sound_gain = self._vol_init   # 默认音量以播放设置保存的音量为准
 
         self._build_ui()
-        self._update_img_label()
         self._tray = None
         self._setup_tray()
         self._log("就绪。勾选「启动监听功能」后开始监听 (优先捕获指定进程声音, 失败自动退回系统声音)")
@@ -272,15 +282,22 @@ class App:
         disp.grid(row=row, column=0, columnspan=2, sticky="ew", pady=4)
         ttk.Checkbutton(disp, text="显示图片", variable=self.image_var).grid(row=0, column=0, sticky="w")
         ttk.Checkbutton(disp, text="黑色背景", variable=self.black_bg_var).grid(row=0, column=1, sticky="w", padx=(16, 0))
-        ttk.Label(disp, text="弹图图片:").grid(row=1, column=0, sticky="w", pady=(4, 0))
-        self.img_combo = ttk.Combobox(disp, textvariable=self.user_img_var,
-                                      values=[DEFAULT_IMAGE_DISPLAY] + list(IMAGE_ORDER),
-                                      state="readonly", width=22)
-        self.img_combo.grid(row=1, column=1, columnspan=3, sticky="w", padx=(6, 0), pady=(4, 0))
-        ttk.Button(disp, text="上传图片", width=10, command=self._on_upload_image).grid(row=2, column=0, sticky="w", pady=(4, 0))
-        ttk.Button(disp, text="刷新列表", width=10, command=self._on_refresh_images).grid(row=2, column=1, sticky="w", padx=(6, 0), pady=(4, 0))
-        self.img_lbl = ttk.Label(disp, text="", foreground="#888888")
-        self.img_lbl.grid(row=3, column=0, columnspan=4, sticky="w", pady=(2, 0))
+        ttk.Button(disp, text="上传图片", width=10, command=self._on_upload_image).grid(row=0, column=2, sticky="e", padx=(10, 0))
+        ttk.Button(disp, text="刷新列表", width=10, command=self._on_refresh_images).grid(row=0, column=3, sticky="w", padx=(6, 0))
+
+        # 每类触发独立选图片, 与音效设置对称
+        self._img_combos = []
+        img_vars = (("捕捉成功", self.img_success_var),
+                    ("捕捉失败", self.img_fail_var),
+                    ("球命中", self.img_hit_var),
+                    ("战斗内出异色", self.img_shiny_var))
+        for i, (label, var) in enumerate(img_vars, start=1):
+            ttk.Label(disp, text=label + ":").grid(row=i, column=0, sticky="w", pady=(2, 0))
+            cb = ttk.Combobox(disp, textvariable=var,
+                              values=[DEFAULT_IMAGE_DISPLAY] + list(IMAGE_ORDER),
+                              state="readonly", width=22)
+            cb.grid(row=i, column=1, columnspan=3, sticky="w", padx=(6, 0), pady=(2, 0))
+            self._img_combos.append(cb)
 
         row += 1
         test = ttk.LabelFrame(frm, text="测试", padding=8)
@@ -409,11 +426,11 @@ class App:
         else:
             self._log(f"保护中(战斗内出异色), {SHINY_PROTECT_SEC:g}秒内不可打断")
 
-    def _update_img_label(self):
-        if self.user_img:
-            self.img_lbl.config(text=f"已选: {os.path.basename(self.user_img)}")
-        else:
-            self.img_lbl.config(text="默认图片")
+    def _resolve_img(self, name):
+        """根据触发类型解析对应图片下拉框的显示名 → 实际路径; 默认/未知 → ''(走内置 AOWU_IMG)"""
+        var = {"success": self.img_success_var, "fail": self.img_fail_var,
+               "hit": self.img_hit_var, "shiny": self.img_shiny_var}.get(name, self.img_success_var)
+        return resolve_user_img_path(var.get())
 
     def _on_upload_image(self):
         """上传图片到 IMAGE_DIR: 校验可读后复制入图片文件夹, 刷新下拉框并自动选中新条目"""
@@ -436,21 +453,27 @@ class App:
             self._log(f"上传失败: {e}")
             return
         new_cnt, total = refresh_image_files()
-        self.img_combo["values"] = [DEFAULT_IMAGE_DISPLAY] + list(IMAGE_ORDER)
+        new_values = [DEFAULT_IMAGE_DISPLAY] + list(IMAGE_ORDER)
+        for cb in self._img_combos:
+            cb["values"] = new_values
         new_key = os.path.splitext(os.path.basename(dst))[0]
         if new_key in IMAGE_FILES:
-            self.user_img_var.set(new_key)   # 触发 trace 更新 self.user_img + 持久化
-            self._log(f"已上传图片: {os.path.basename(dst)} (共 {total} 张, 新增 {new_cnt} 张)")
+            self._log(f"已上传图片: {os.path.basename(dst)} (共 {total} 张, 新增 {new_cnt} 张, 请在下方下拉框选用)")
         else:
             self._log(f"上传完成但未在列表中找到: {dst}")
 
     def _on_refresh_images(self):
         """重扫 IMAGE_DIR, 同步下拉框; 若当前选中条目已不存在则回退到默认"""
         new_cnt, total = refresh_image_files()
-        self.img_combo["values"] = [DEFAULT_IMAGE_DISPLAY] + list(IMAGE_ORDER)
-        cur = self.user_img_var.get()
-        if cur != DEFAULT_IMAGE_DISPLAY and cur not in IMAGE_FILES:
-            self.user_img_var.set(DEFAULT_IMAGE_DISPLAY)   # 触发 trace 回退
+        new_values = [DEFAULT_IMAGE_DISPLAY] + list(IMAGE_ORDER)
+        for cb in self._img_combos:
+            cb["values"] = new_values
+        # 校验每个触发类型选中的条目是否还在列表中, 不在则回退到默认
+        for var in (self.img_success_var, self.img_fail_var,
+                    self.img_hit_var, self.img_shiny_var):
+            cur = var.get()
+            if cur != DEFAULT_IMAGE_DISPLAY and cur not in IMAGE_FILES:
+                var.set(DEFAULT_IMAGE_DISPLAY)   # 触发 trace 回退并持久化
         self._log(f"图片列表已刷新: 共 {total} 张图片, 新增 {new_cnt} 张")
 
     def _on_apply_rates(self):
@@ -588,7 +611,7 @@ class App:
         sound, is_rnd = self._pick_sfx(name)
         self.player.play(rate, sound, self.flash_var.get())
         if self.image_var.get():
-            self.flash.show(self.black_bg_var.get(), self.user_img)
+            self.flash.show(self.black_bg_var.get(), self._resolve_img(name))
         return sound, is_rnd
 
     def _on_test_type(self, name):
@@ -601,7 +624,7 @@ class App:
                   + (" 并显示图片" if img_on else " (显示图片已关闭)"))
         self.player.play(rate, sound, self.flash_var.get())
         if img_on:
-            self.flash.show(self.black_bg_var.get(), self.user_img)
+            self.flash.show(self.black_bg_var.get(), self._resolve_img(name))
 
     def _on_refresh_sounds(self):
         """点击「刷新音效列表」: 重扫 play_material 目录, 同步下拉框, 触发 PlaybackManager 预加载新音效"""
