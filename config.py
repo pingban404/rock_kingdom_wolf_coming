@@ -21,6 +21,7 @@ IMAGE_DIR = os.path.join(BASE_DIR, "images")
 SUCCESS_WAV = os.path.join(COMPARE_DIR, "success.wav")
 FAIL_WAV = os.path.join(COMPARE_DIR, "fail.wav")
 HIT_WAV = os.path.join(COMPARE_DIR, "hit.wav")
+HIT2_WAV = os.path.join(COMPARE_DIR, "hit2.wav")   # 球命中的第二个模板, 任一命中即触发
 SHINY_TRIGGER_WAV = os.path.join(COMPARE_DIR, "battle_clear_sprit.wav")   # 战斗内出异色的触发音效
 SHINY_TAG_IMG = os.path.join(COMPARE_DIR, "different_color_tag.png")      # 异色标签模板图
 FLASH_WAV = os.path.join(PLAY_DIR, "flash.wav")
@@ -34,7 +35,8 @@ SAMPLE_RATE = 48000      # 采集采样率
 MATCH_RATE = 16000       # 匹配采样率(降采样以加快匹配, 8kHz 带宽足够识别音效)
 CHUNK_SEC = 0.1          # 每次采集时长(秒)
 BUFFER_SEC = 6.0         # 匹配缓冲区时长(秒), 需大于比对音频长度
-THRESHOLD = 0.45         # 匹配阈值(波形/频谱取较高者) 0~1: 越大越严格(误触发少, 但可能漏检)
+THRESHOLD = 0.50         # 匹配阈值(波形/频谱取较高者) 0~1: 越大越严格(误触发少, 但可能漏检)
+HIT_THRESHOLD = 0.3      # 球命中专用阈值(实际杂音多, 更宽松以保触发率)
 MAX_CORR = 200.0         # 相关度超过该值视为异常, 不做任何操作
 DEBOUNCE_SEC = 0.8       # 触发后冷却(秒), 防止同一音效被连续计多次
 

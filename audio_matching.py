@@ -9,7 +9,7 @@
 import os
 
 from config import (
-    SUCCESS_WAV, FAIL_WAV, HIT_WAV, SHINY_TRIGGER_WAV,
+    SUCCESS_WAV, FAIL_WAV, HIT_WAV, HIT2_WAV, SHINY_TRIGGER_WAV,
     MATCH_RATE, BUFFER_SEC,
 )
 from media import read_audio_file
@@ -92,7 +92,8 @@ def load_templates(evq):
         evq.put(("detector_down", f"缺少依赖, 无法加载比对音频: {e}"))
         return {}
     templates = {}
-    for name, path in (("success", SUCCESS_WAV), ("fail", FAIL_WAV), ("hit", HIT_WAV),
+    for name, path in (("success", SUCCESS_WAV), ("fail", FAIL_WAV),
+                       ("hit", HIT_WAV), ("hit", HIT2_WAV),
                        ("shiny", SHINY_TRIGGER_WAV)):
         if not os.path.exists(path):
             evq.put(("log", f"警告: 未找到比对音频 {path}"))
@@ -107,6 +108,14 @@ def load_templates(evq):
             mono = resample_poly(mono, MATCH_RATE, sr).astype(np.float32)
         if len(mono) > MATCH_RATE * BUFFER_SEC:
             evq.put(("log", f"警告: {os.path.basename(path)} 时长超过缓冲区, 可能无法匹配"))
-        templates[name] = mono
+        templates.setdefault(name, []).append((mono, True))
         evq.put(("log", f"已加载模板 {name}: {os.path.basename(path)} ({len(mono) / MATCH_RATE:.2f}s)"))
+        if name == "hit":
+            # 球命中实际音效可能带变速/变调, 生成 ±5% 变体(仅波形匹配, 省 CPU)
+            from fractions import Fraction
+            for mult in (0.95, 1.05):
+                f = Fraction(mult).limit_denominator(40)
+                v = resample_poly(mono, f.numerator, f.denominator).astype(np.float32)
+                templates[name].append((v, False))
+                evq.put(("log", f"已加载模板 {name}: {os.path.basename(path)} @x{mult} ({len(v) / MATCH_RATE:.2f}s)"))
     return templates

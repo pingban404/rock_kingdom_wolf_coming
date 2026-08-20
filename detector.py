@@ -12,7 +12,7 @@ import time
 
 from config import (
     SAMPLE_RATE, MATCH_RATE, CHUNK_SEC, BUFFER_SEC,
-    THRESHOLD, DEBOUNCE_SEC,
+    THRESHOLD, HIT_THRESHOLD, DEBOUNCE_SEC,
 )
 from audio_matching import (
     load_templates, normalized_max_corr, spectral_score,
@@ -103,14 +103,21 @@ class AudioDetector(threading.Thread):
                 if time.monotonic() < next_ok:
                     continue
                 best = None
-                for name, tmpl in self.templates.items():
+                for name, variants in self.templates.items():
                     if not self.shared.get(f"{name}_on", True):
                         continue
-                    c = normalized_max_corr(buf, tmpl)
-                    s = spectral_score(buf, tmpl)
-                    score = max(c, s)
-                    if score > THRESHOLD and (best is None or score > best[1]):
-                        best = (name, c, s, score)
+                    th = HIT_THRESHOLD if name == "hit" else THRESHOLD
+                    for tmpl, with_spec in variants:
+                        c = normalized_max_corr(buf, tmpl)
+                        if with_spec:
+                            s = spectral_score(buf, tmpl)
+                            # 双通道组合: 波形和频谱需同时有分量, 防止单通道弱匹配误触发
+                            score = 0.6 * max(c, s) + 0.4 * min(c, s)
+                        else:
+                            s = 0.0
+                            score = c
+                        if score > th and (best is None or score > best[1]):
+                            best = (name, c, s, score)
                 if best:
                     self.evq.put(("trigger", best[0], best[1], best[2]))
                     buf = np.zeros(0, dtype=np.float32)
